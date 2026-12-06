@@ -49,7 +49,8 @@ class RfcommLayerTest {
             serverChannel = ch
             serverRfcomm = RfcommLayer(serverL2cap, ch, initiator = false)
             serverChannelLatch.countDown()
-            { payload -> serverRfcomm.onRfcommFrame(payload) }
+            val handler: (ByteArray) -> Unit = { payload -> serverRfcomm.onRfcommFrame(payload) }
+            handler
         }
 
         val connectResult = clientL2cap.connect(HciProtocol.L2CAP_PSM_RFCOMM)

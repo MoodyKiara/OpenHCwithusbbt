@@ -109,9 +109,9 @@ class WirelessPermissionsTest {
     @Test
     fun usbBtModeOmitsSystemBluetoothPermissions() {
         val req31 = WirelessPermissions.required(31, useUsbBt = true)
-        assertFalse("android.permission.BLUETOOTH_CONNECT" in req31)
-        assertFalse("android.permission.BLUETOOTH_ADVERTISE" in req31)
-        assertTrue(ACCESS_FINE_LOCATION in req31)
+        assertFalse(BLUETOOTH_CONNECT in req31)
+        assertFalse(BLUETOOTH_ADVERTISE in req31)
+        assertTrue(FINE_LOCATION in req31)
 
         val toReq33 = WirelessPermissions.toRequest(
             sdkInt = 33,
@@ -119,20 +119,20 @@ class WirelessPermissionsTest {
             advertise = true,
             useUsbBt = true,
         )
-        assertFalse("android.permission.BLUETOOTH_CONNECT" in toReq33)
-        assertFalse("android.permission.BLUETOOTH_ADVERTISE" in toReq33)
-        assertTrue("android.permission.NEARBY_WIFI_DEVICES" in toReq33)
-        assertTrue("android.permission.POST_NOTIFICATIONS" in toReq33)
+        assertFalse(BLUETOOTH_CONNECT in toReq33)
+        assertFalse(BLUETOOTH_ADVERTISE in toReq33)
+        assertTrue(NEARBY_WIFI_DEVICES in toReq33)
+        assertTrue(POST_NOTIFICATIONS in toReq33)
 
         val missing = WirelessPermissions.missing(33, useUsbBt = true) { perm ->
-            perm != "android.permission.BLUETOOTH_CONNECT" && perm != "android.permission.BLUETOOTH_ADVERTISE"
+            perm != BLUETOOTH_CONNECT && perm != BLUETOOTH_ADVERTISE
         }
         assertEquals(emptyList(), missing)
 
         assertNull(
             WirelessPermissions.afterRequest(
                 sdkInt = 33,
-                granted = { it != "android.permission.BLUETOOTH_CONNECT" },
+                granted = { it != BLUETOOTH_CONNECT },
                 canAskAgain = { false },
                 useUsbBt = true,
             ),

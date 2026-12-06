@@ -45,10 +45,9 @@ class UsbBtIdentityTest {
 
     @Test
     fun `uuid byte order helpers match big and little endian`() {
-        val identity = UsbBtIdentity()
         val uuid = UUID.fromString("00001101-0000-1000-8000-00805f9b34fb")
-        val big = identity.uuidBigEndian(uuid)
-        val little = identity.uuidLittleEndian(uuid)
+        val big = uuidBigEndian(uuid)
+        val little = uuidLittleEndian(uuid)
 
         assertEquals(16, big.size)
         assertEquals(16, little.size)
