@@ -98,7 +98,8 @@ class UsbBtRfcommClient(
 
         daemon("$threadName-write") { writeLoop(openDlc) }
         if (!isClosed()) {
-            events.onConnected(openDlc.serverChannel)
+            events.onNote("外置 USB 蓝牙已连上通道 ${openDlc.serverChannel}")
+            events.onConnected()
         }
     }
 
