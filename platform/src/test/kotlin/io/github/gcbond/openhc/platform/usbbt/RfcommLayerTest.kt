@@ -21,7 +21,8 @@ class RfcommLayerTest {
     )
 
     private fun createBridgedRfcomm(): BridgedPair {
-        val io = Executors.newCachedThreadPool()
+        val serverToClient = Executors.newSingleThreadExecutor()
+        val clientToServer = Executors.newSingleThreadExecutor()
         val serverOutbound = CopyOnWriteArrayList<ByteArray>()
         lateinit var clientL2cap: L2capLayer
         lateinit var serverL2cap: L2capLayer
@@ -30,14 +31,14 @@ class RfcommLayerTest {
             aclHandle = 0x0040,
             sendAclFrame = { _, frame ->
                 serverOutbound.add(frame)
-                io.execute { clientL2cap.onAclData(frame) }
+                serverToClient.execute { clientL2cap.onAclData(frame) }
                 true
             },
         )
         clientL2cap = L2capLayer(
             aclHandle = 0x0040,
             sendAclFrame = { _, frame ->
-                io.execute { serverL2cap.onAclData(frame) }
+                clientToServer.execute { serverL2cap.onAclData(frame) }
                 true
             },
         )
@@ -53,27 +54,36 @@ class RfcommLayerTest {
             handler
         }
 
-        val connectResult = clientL2cap.connect(HciProtocol.L2CAP_PSM_RFCOMM)
-        assertTrue("L2CAP RFCOMM connect failed: $connectResult", connectResult is L2capLayer.L2capResult.Ok)
-        assertTrue("Server L2CAP channel not established", serverChannelLatch.await(2, TimeUnit.SECONDS))
+        try {
+            val connectResult = clientL2cap.connect(HciProtocol.L2CAP_PSM_RFCOMM)
+            assertTrue("L2CAP RFCOMM connect failed: $connectResult", connectResult is L2capLayer.L2capResult.Ok)
+            assertTrue("Server L2CAP channel not established", serverChannelLatch.await(2, TimeUnit.SECONDS))
 
-        val clientChannel = (connectResult as L2capLayer.L2capResult.Ok).value
-        val clientRfcomm = RfcommLayer(clientL2cap, clientChannel, initiator = true)
+            val clientChannel = (connectResult as L2capLayer.L2capResult.Ok).value
+            val clientRfcomm = RfcommLayer(clientL2cap, clientChannel, initiator = true)
 
-        return BridgedPair(
-            clientL2cap = clientL2cap,
-            serverL2cap = serverL2cap,
-            clientRfcomm = clientRfcomm,
-            serverRfcomm = serverRfcomm,
-            serverOutboundFrames = serverOutbound,
-            closeAll = {
-                runCatching { clientRfcomm.close() }
-                runCatching { serverRfcomm.close() }
-                runCatching { clientL2cap.close() }
-                runCatching { serverL2cap.close() }
-                io.shutdownNow()
-            },
-        )
+            return BridgedPair(
+                clientL2cap = clientL2cap,
+                serverL2cap = serverL2cap,
+                clientRfcomm = clientRfcomm,
+                serverRfcomm = serverRfcomm,
+                serverOutboundFrames = serverOutbound,
+                closeAll = {
+                    runCatching { clientRfcomm.close() }
+                    runCatching { serverRfcomm.close() }
+                    runCatching { clientL2cap.close() }
+                    runCatching { serverL2cap.close() }
+                    serverToClient.shutdownNow()
+                    clientToServer.shutdownNow()
+                },
+            )
+        } catch (t: Throwable) {
+            runCatching { clientL2cap.close() }
+            runCatching { serverL2cap.close() }
+            serverToClient.shutdownNow()
+            clientToServer.shutdownNow()
+            throw t
+        }
     }
 
     @Test

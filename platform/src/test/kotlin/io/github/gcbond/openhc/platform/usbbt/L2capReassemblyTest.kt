@@ -12,21 +12,22 @@ class L2capReassemblyTest {
     @Test
     fun `reassembles multi-fragment L2CAP PDU across start and continuing ACL packets`() {
         val received = CopyOnWriteArrayList<ByteArray>()
-        val io = Executors.newCachedThreadPool()
+        val serverToClient = Executors.newSingleThreadExecutor()
+        val clientToServer = Executors.newSingleThreadExecutor()
         lateinit var client: L2capLayer
         lateinit var server: L2capLayer
 
         server = L2capLayer(
             aclHandle = 0x0040,
             sendAclFrame = { _, frame ->
-                io.execute { client.onAclPacket(HciProtocol.AclPacket(0x0040, HciProtocol.ACL_PB_FIRST_FLUSHABLE, frame)) }
+                serverToClient.execute { client.onAclPacket(HciProtocol.AclPacket(0x0040, HciProtocol.ACL_PB_FIRST_FLUSHABLE, frame)) }
                 true
             },
         )
         client = L2capLayer(
             aclHandle = 0x0040,
             sendAclFrame = { _, frame ->
-                io.execute {
+                clientToServer.execute {
                     // Fragment every frame larger than 27 bytes across PB_FIRST + PB_CONTINUING.
                     val chunkSize = 27
                     if (frame.size <= chunkSize) {
@@ -67,14 +68,16 @@ class L2capReassemblyTest {
         } finally {
             client.close()
             server.close()
-            io.shutdownNow()
+            serverToClient.shutdownNow()
+            clientToServer.shutdownNow()
         }
     }
 
     @Test
     fun `drops stray continuing fragment and accepts subsequent non-flushable start packet`() {
         val sentFrames = mutableListOf<ByteArray>()
-        val io = Executors.newCachedThreadPool()
+        val serverToClient = Executors.newSingleThreadExecutor()
+        val clientToServer = Executors.newSingleThreadExecutor()
         lateinit var client: L2capLayer
         lateinit var server: L2capLayer
         val received = CopyOnWriteArrayList<ByteArray>()
@@ -82,7 +85,7 @@ class L2capReassemblyTest {
         server = L2capLayer(
             aclHandle = 0x0041,
             sendAclFrame = { _, frame ->
-                io.execute { client.onAclData(frame) }
+                serverToClient.execute { client.onAclData(frame) }
                 true
             },
         )
@@ -90,7 +93,7 @@ class L2capReassemblyTest {
             aclHandle = 0x0041,
             sendAclFrame = { _, frame ->
                 sentFrames += frame
-                io.execute { server.onAclData(frame) }
+                clientToServer.execute { server.onAclData(frame) }
                 true
             },
         )
@@ -126,7 +129,8 @@ class L2capReassemblyTest {
         } finally {
             client.close()
             server.close()
-            io.shutdownNow()
+            serverToClient.shutdownNow()
+            clientToServer.shutdownNow()
         }
     }
 }
