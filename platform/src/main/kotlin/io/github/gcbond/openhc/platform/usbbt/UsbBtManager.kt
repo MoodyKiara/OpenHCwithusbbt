@@ -20,6 +20,7 @@ import io.github.gcbond.openhc.platform.usbbt.HciProtocol.OP_RESET
 import io.github.gcbond.openhc.platform.usbbt.HciProtocol.OP_SET_CONNECTION_ENCRYPTION
 import io.github.gcbond.openhc.platform.usbbt.HciProtocol.OP_WRITE_SCAN_ENABLE
 import io.github.gcbond.openhc.platform.usbbt.HciProtocol.encodeAcceptConnection
+import io.github.gcbond.openhc.platform.usbbt.HciProtocol.encodeAuthenticationRequested
 import io.github.gcbond.openhc.platform.usbbt.HciProtocol.encodeBdAddr
 import io.github.gcbond.openhc.platform.usbbt.HciProtocol.encodeCreateConnection
 import io.github.gcbond.openhc.platform.usbbt.HciProtocol.encodeDisconnect
