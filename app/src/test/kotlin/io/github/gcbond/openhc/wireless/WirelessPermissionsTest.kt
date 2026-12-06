@@ -92,4 +92,37 @@ class WirelessPermissionsTest {
         // 老版本没有「大致位置」这一选：缺精确位置就是缺。
         assertFalse(assertNotNull(WirelessPermissions.afterRequest(29, { it == COARSE_LOCATION }, { true })).approximateOnly)
     }
+
+    @Test
+    fun usbBtModeOmitsSystemBluetoothPermissions() {
+        val req31 = WirelessPermissions.required(31, useUsbBt = true)
+        assertFalse(BLUETOOTH_CONNECT in req31)
+        assertFalse(BLUETOOTH_ADVERTISE in req31)
+        assertTrue(FINE_LOCATION in req31)
+
+        val toReq33 = WirelessPermissions.toRequest(
+            sdkInt = 33,
+            askNotifications = true,
+            advertise = true,
+            useUsbBt = true,
+        )
+        assertFalse(BLUETOOTH_CONNECT in toReq33)
+        assertFalse(BLUETOOTH_ADVERTISE in toReq33)
+        assertTrue(NEARBY_WIFI_DEVICES in toReq33)
+        assertTrue(POST_NOTIFICATIONS in toReq33)
+
+        val missing = WirelessPermissions.missing(33, useUsbBt = true) { perm ->
+            perm != BLUETOOTH_CONNECT && perm != BLUETOOTH_ADVERTISE
+        }
+        assertEquals(emptyList(), missing)
+
+        assertNull(
+            WirelessPermissions.afterRequest(
+                sdkInt = 33,
+                granted = { it != BLUETOOTH_CONNECT },
+                canAskAgain = { false },
+                useUsbBt = true,
+            ),
+        )
+    }
 }

@@ -48,6 +48,11 @@ class WirelessPreferences(context: Context) {
     /** 自动连接开着（不是「关闭」）。旧代码按布尔开关判断的地方改看这个。 */
     val connectOnBluetooth: Boolean get() = autoConnectMode.enabled
 
+    /** 无线蓝牙后端（自动 / 车机自带蓝牙 / 外置 USB 蓝牙适配器）。 */
+    var bluetoothBackendMode: BluetoothBackendMode
+        get() = BluetoothBackendMode.fromName(prefs.getString(KEY_BLUETOOTH_BACKEND_MODE, null))
+        set(value) = prefs.edit { putString(KEY_BLUETOOTH_BACKEND_MODE, value.name) }
+
     /**
      * 首页显示「快速回连」按钮（默认开）：开着时首页在「开始连接」左边多一个「快速回连」，一点就拨上次连成功的那台手机。
      * 和「自动连接手机」的模式无关——模式是启动 / 回前台时自动连，这个按钮是车主自己点。
@@ -180,5 +185,6 @@ class WirelessPreferences(context: Context) {
         private const val KEY_CAR_HOTSPOT_NAME = "car_hotspot_name"
         private const val KEY_CAR_HOTSPOT_PASSWORD = "car_hotspot_password"
         private const val KEY_CAR_HOTSPOT_5G = "car_hotspot_5g"
+        private const val KEY_BLUETOOTH_BACKEND_MODE = "bluetooth_backend_mode"
     }
 }

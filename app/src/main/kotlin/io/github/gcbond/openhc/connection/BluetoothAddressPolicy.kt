@@ -10,6 +10,9 @@ enum class BluetoothSource {
     /** 用户在设置里手填。 */
     MANUAL,
 
+    /** 外置 USB 蓝牙适配器读取到的硬件地址。 */
+    USB_DONGLE,
+
     /** 都没有：按取不到处理（线上发 `02:00:00:00:00:00`，设备 ID 按退化规则算），有线照样能连。 */
     UNAVAILABLE,
 }

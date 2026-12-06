@@ -483,6 +483,9 @@ internal class SettingsView(context: Context) : ScrollView(context) {
         // 车机蓝牙地址。
         rows += bluetoothAddressRow(settings, systemBluetoothAddress, onReadCandidates, rebuild)
 
+        // 外置 USB 蓝牙后端选择、适配器状态与自检。
+        rows += buildUsbBluetoothRows(context, wirelessPrefs, rebuild)
+
         // 车机主动去连手机（RFCOMM 客户端方向）：车机不让开蓝牙服务端时唯一的连法。
         rows += reconnectPhoneRow()
 
@@ -713,6 +716,7 @@ internal class SettingsView(context: Context) : ScrollView(context) {
         val source = when (current.source) {
             BluetoothSource.SYSTEM_PROPERTY -> context.getString(R.string.settings_bt_current_property, address ?: "")
             BluetoothSource.MANUAL -> context.getString(R.string.settings_bt_current_manual, address ?: "")
+            BluetoothSource.USB_DONGLE -> context.getString(R.string.settings_bt_current_usb_dongle, address ?: "")
             BluetoothSource.UNAVAILABLE -> context.getString(R.string.settings_bt_current_unavailable)
         }
         inner.addView(context.textView(source + "\n" + context.getString(R.string.settings_bt_hint), sizeSp = 12f, color = Palette.Muted).apply {

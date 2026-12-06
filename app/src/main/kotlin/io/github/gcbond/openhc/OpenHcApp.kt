@@ -6,6 +6,7 @@ import android.os.Build
 import io.github.gcbond.openhc.connection.ConnectionController
 import io.github.gcbond.openhc.connection.Phase
 import io.github.gcbond.openhc.platform.compat.DiagLog
+import io.github.gcbond.openhc.platform.usbbt.UsbBtManager
 import io.github.gcbond.openhc.settings.AppSettings
 import io.github.gcbond.openhc.settings.CrashHandler
 import io.github.gcbond.openhc.settings.DiagnosticLog
@@ -28,8 +29,11 @@ class OpenHcApp : Application() {
     /** 有线投屏的总调度，进程内唯一。 */
     val connection: ConnectionController by lazy { ConnectionController(this) }
 
+    /** 外置 USB 蓝牙适配器总控，进程内唯一（按需初始化）。 */
+    val usbBt: UsbBtManager by lazy { UsbBtManager(this) }
+
     private val wirelessLazy = lazy {
-        WirelessController(
+        val controller = WirelessController(
             this,
             wiredActive = { connection.state.value.active },
             // 有线在准备或等插线、车机上又没插着手机：只是在等插线，认识的手机蓝牙连上时让给无线。
@@ -41,7 +45,11 @@ class OpenHcApp : Application() {
             phoneOnCable = { BootStart.phonePlugged(this) },
         ).also { controller ->
             controller.addHostListener { surfacer.onStateChanged() }
+            usbBt.onPeerAclChanged = { connected, addr ->
+                controller.onPhoneBluetooth(connected, addr)
+            }
         }
+        controller
     }
 
     /** 无线投屏的总调度，进程内唯一；和有线互斥（有线在进行时不开始）。 */

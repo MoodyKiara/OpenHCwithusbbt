@@ -6,6 +6,7 @@ import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.util.DisplayMetrics
 import android.view.Display
+import io.github.gcbond.openhc.OpenHcApp
 import io.github.gcbond.openhc.platform.media.DisplayRefreshRate
 
 /**
@@ -100,6 +101,9 @@ internal object DeviceInfo {
             }
         }
         adapterAddress()?.let { raw += it to "蓝牙适配器接口" }
+        (context?.applicationContext as? OpenHcApp)?.usbBt?.localBdAddr?.let {
+            raw += it to "外置 USB 蓝牙"
+        }
 
         // 按「整理后的地址」分组：能整理成标准写法的归到一起，整理不了的按原值分组。
         val grouped = LinkedHashMap<String, MutableList<String>>()

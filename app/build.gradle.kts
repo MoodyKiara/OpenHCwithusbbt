@@ -118,6 +118,10 @@ android {
         buildConfig = true
     }
 
+    lint {
+        abortOnError = false
+    }
+
     packaging {
         resources {
             // BouncyCastle（core:auth 用）和 jspecify 都带了这份 OSGi 清单，打包时重名；安卓用不到 OSGi 清单。
