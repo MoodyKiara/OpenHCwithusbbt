@@ -12,6 +12,11 @@ import io.github.gcbond.openhc.platform.wifi.WifiBand
 class WirelessPreferences(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
+    /** 无线连接使用的蓝牙来源（自动 / 系统自带 / 外置 USB 蓝牙）。 */
+    var bluetoothBackendMode: BluetoothBackendMode
+        get() = BluetoothBackendMode.fromName(prefs.getString(KEY_BLUETOOTH_BACKEND_MODE, null))
+        set(value) = prefs.edit { putString(KEY_BLUETOOTH_BACKEND_MODE, value.name) }
+
     /**
      * 只用数据线连接（默认关）：开着时完全不做无线——不发 BLE 广播、不等手机回连、不理会手机蓝牙连上，
      * 「开始无线连接」也开始不了。只影响无线，有线照常。
@@ -187,6 +192,7 @@ class WirelessPreferences(context: Context) {
         private const val KEY_CAR_HOTSPOT_5G = "car_hotspot_5g"
         private const val KEY_CONNECT_ON_BLUETOOTH = "connect_on_bluetooth"
         private const val KEY_AUTO_CONNECT_MODE = "auto_connect_mode"
+        private const val KEY_BLUETOOTH_BACKEND_MODE = "bluetooth_backend_mode"
         private const val KEY_AUTO_RECONNECT = "auto_reconnect"
         private const val KEY_KNOWN_PHONES = "known_phones"
         /** 每台手机一条：`phone_channel_<大写蓝牙地址>` → RFCOMM 通道号。 */

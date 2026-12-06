@@ -52,6 +52,7 @@ internal fun BluetoothAddressSection(
         description = when (current.source) {
             BluetoothSource.SYSTEM_PROPERTY -> stringResource(R.string.settings_bt_current_property, address ?: "")
             BluetoothSource.MANUAL -> stringResource(R.string.settings_bt_current_manual, address ?: "")
+            BluetoothSource.USB_DONGLE -> stringResource(R.string.settings_bt_current_usb_dongle, address ?: "")
             BluetoothSource.UNAVAILABLE -> stringResource(R.string.settings_bt_current_unavailable)
         } + "\n" + stringResource(R.string.settings_bt_hint),
         valueColor = if (address == null) Palette.Warn else Palette.Text,

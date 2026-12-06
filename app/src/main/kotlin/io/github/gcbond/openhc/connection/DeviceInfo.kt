@@ -6,6 +6,7 @@ import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.util.DisplayMetrics
 import android.view.Display
+import io.github.gcbond.openhc.OpenHcApp
 import io.github.gcbond.openhc.platform.media.DisplayRefreshRate
 
 /**
@@ -103,6 +104,10 @@ internal object DeviceInfo {
      */
     fun bluetoothAddressCandidates(context: Context? = null): List<BluetoothAddressCandidate> {
         val raw = ArrayList<Pair<String, String>>()
+        // 外置 USB 蓝牙已启用时列出其硬件 MAC，方便车主确认。
+        (context?.applicationContext as? OpenHcApp)?.usbBt?.localBdAddr?.let {
+            raw += it to "外置 USB 蓝牙"
+        }
         // 与 systemBluetoothAddress 的顺序一致：最可靠的排在最前面。
         internalServiceAddress()?.let { raw += it to "蓝牙服务内部接口" }
         for (key in BluetoothAddressPolicy.PROPERTY_KEYS) {

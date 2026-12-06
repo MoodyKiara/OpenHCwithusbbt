@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_usbbt_backend_title">无线蓝牙来源</string>
+    <string name="settings_usbbt_backend_summary">决定无线投屏使用车机自带蓝牙还是外置 USB 蓝牙适配器。</string>
+    <string name="settings_usbbt_backend_hint">自动模式在插着外置 USB 蓝牙适配器时优先使用外置蓝牙（内置 Realtek 固件自动加载）；未插适配器时使用系统自带蓝牙。</string>
+
+    <string name="settings_usbbt_mode_auto">自动（推荐）</string>
+    <string name="settings_usbbt_mode_auto_text">插上外置 USB 蓝牙就用它，没插用系统蓝牙。</string>
+    <string name="settings_usbbt_mode_system">车机自带蓝牙</string>
+    <string name="settings_usbbt_mode_system_text">始终使用车机系统自带蓝牙协议栈。</string>
+    <string name="settings_usbbt_mode_usb">外置 USB 蓝牙</string>
+    <string name="settings_usbbt_mode_usb_text">始终走外置 USB 蓝牙适配器（适合无蓝牙或系统蓝牙受限的车机）。</string>
+
+    <string name="settings_usbbt_status_title">外置 USB 蓝牙状态</string>
+    <string name="settings_usbbt_status_summary">查看外置蓝牙适配器连接、授权、硬件地址与自检结果。</string>
+    <string name="settings_usbbt_status_hint">仅用于 USB 蓝牙芯片（Realtek / CSR / Broadcom 等），会自动跳过华为与荣耀手机，不影响有线投屏。</string>
+
+    <string name="settings_usbbt_none">未检测到外置 USB 蓝牙适配器</string>
+    <string name="settings_usbbt_detected">适配器：%1$s（VID 0x%2$04X : PID 0x%3$04X）</string>
+    <string name="settings_usbbt_state_enabled">状态：已启用 · MAC：%1$s · 已连接 %2$d 台 · 已配对 %3$d 台</string>
+    <string name="settings_usbbt_state_need_perm">状态：未获得 USB 权限（点击「检测并启用」发起授权）</string>
+    <string name="settings_usbbt_state_awaiting_perm">状态：等待系统 USB 权限确认</string>
+    <string name="settings_usbbt_state_standby">状态：已授权待命（已配对 %1$d 台，开始无线连接时自动启用）</string>
+    <string name="settings_usbbt_last_error">最近提示：%1$s</string>
+
+    <string name="settings_usbbt_action_enable">检测并启用外置蓝牙</string>
+    <string name="settings_usbbt_action_enabling">正在启用…</string>
+    <string name="settings_usbbt_action_selftest">外置蓝牙自检</string>
+    <string name="settings_usbbt_action_testing">正在自检…</string>
+    <string name="settings_usbbt_action_clear_keys">清除外置配对记录</string>
+    <string name="settings_usbbt_cleared_keys">已清除外置 USB 蓝牙配对记录</string>
+    <string name="settings_usbbt_enable_ok">外置 USB 蓝牙已启用（MAC：%1$s）</string>
+    <string name="settings_usbbt_enable_failed">启用未完成：%1$s</string>
+    <string name="settings_usbbt_selftest_failed">自检异常：%1$s</string>
+
+    <string name="settings_bt_current_usb_dongle">当前使用：%1$s（来自外置 USB 蓝牙）</string>
+</resources>

@@ -182,6 +182,7 @@ private fun CategoryContent(
             WiredModeSetting()
             QuickConnectSetting(wireless)
             WirelessModeSetting(wireless)
+            UsbBluetoothSettingsSection()
             BluetoothAddressSection(settings, systemBluetoothAddress, onReadCandidates)
             BluetoothSelfTestRow()
             ReconnectPhoneRow(onReconnectPhone)

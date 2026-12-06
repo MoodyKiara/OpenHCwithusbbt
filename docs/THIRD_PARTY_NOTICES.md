@@ -23,5 +23,7 @@
 | 来源 | 版本 | 许可 | 移植到 |
 |---|---|---|---|
 | OpenHarmony security_device_auth（deviceauth_lite） | OpenHarmony-v4.0-Release，提交 d7f9169 | Apache-2.0，原文见 [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt) | `core/auth`：`HcError.kt`、`KotlinAccessoryAuthenticator.kt`、`hichain/HiChainMessages.kt`、`hichain/KeyAgreement.kt`（改写为 Kotlin，文件头保留原版权与许可声明并注明改动） |
+| DiPlay Legacy（USB 蓝牙 HCI / L2CAP / RFCOMM / SDP 协议栈与 Realtek 固件加载器） | v0.4.9 | GPL-3.0 | `platform/src/main/kotlin/io/github/gcbond/openhc/platform/usbbt/` 与对应单元测试（适配 OpenHC HiCar 与多 DLC 会话） |
+| linux-firmware（Realtek BT 固件二进制与配置） | 提交 38c1a7096dfb2188f55f342b835f14c362c59409 | Realtek 固件再分发许可，原文见 `platform/src/main/assets/usbbt_fw/LICENCE.rtlwifi_firmware.txt` | `platform/src/main/assets/usbbt_fw/` |
 
 以后移植宽松许可的代码时，在上表登记来源、版本、许可，并在移植后的文件头保留原版权与许可声明、注明改动。

@@ -3,6 +3,7 @@ package io.github.gcbond.openhc.wireless
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.content.Context
+import io.github.gcbond.openhc.OpenHcApp
 import io.github.gcbond.openhc.platform.bluetooth.BluetoothStatus
 
 /** 车机蓝牙里已经配对过的一台手机。 */
@@ -22,47 +23,63 @@ internal object PairedPhones {
      * 给界面显示用：记录里存的是蓝牙地址，直接摆到界面上车主认不出是哪台手机，要用名字。
      */
     @SuppressLint("MissingPermission")
-    fun nameOf(context: Context, address: String): String? = try {
+    fun nameOf(context: Context, address: String): String? {
         val wanted = address.trim().uppercase()
-        BluetoothStatus.adapter(context)?.bondedDevices?.firstNotNullOfOrNull { device ->
-            val same = try {
-                device.address?.uppercase() == wanted
-            } catch (e: SecurityException) {
-                false
+        (context.applicationContext as? OpenHcApp)?.usbBt?.peerName(wanted)?.let { return it }
+        return try {
+            BluetoothStatus.adapter(context)?.bondedDevices?.firstNotNullOfOrNull { device ->
+                val same = try {
+                    device.address?.uppercase() == wanted
+                } catch (e: SecurityException) {
+                    false
+                }
+                if (!same) return@firstNotNullOfOrNull null
+                try {
+                    device.name?.takeIf { it.isNotBlank() }
+                } catch (e: SecurityException) {
+                    null
+                }
             }
-            if (!same) return@firstNotNullOfOrNull null
-            try {
-                device.name?.takeIf { it.isNotBlank() }
-            } catch (e: SecurityException) {
-                null
-            }
+        } catch (e: SecurityException) {
+            null
+        } catch (e: RuntimeException) {
+            null
         }
-    } catch (e: SecurityException) {
-        null
-    } catch (e: RuntimeException) {
-        null
     }
 
     /** 读已配对设备要「附近的设备」权限（安卓 12 起）；没有权限时返回空清单。 */
     @SuppressLint("MissingPermission")
-    fun list(context: Context): List<PairedPhone> = try {
-        val devices: Set<BluetoothDevice> = BluetoothStatus.adapter(context)?.bondedDevices ?: emptySet()
-        devices.mapNotNull { device ->
-            val address = try {
-                device.address
-            } catch (e: SecurityException) {
-                null
-            } ?: return@mapNotNull null
-            val name = try {
-                device.name
-            } catch (e: SecurityException) {
-                null
+    fun list(context: Context): List<PairedPhone> {
+        val byAddress = LinkedHashMap<String, PairedPhone>()
+        (context.applicationContext as? OpenHcApp)?.usbBt?.pairedPeers()?.forEach { (addr, name) ->
+            val key = addr.trim().uppercase()
+            if (key.isNotEmpty()) {
+                byAddress[key] = PairedPhone(key, name?.takeIf { it.isNotBlank() } ?: "外置配对手机 ($key)")
             }
-            PairedPhone(address.uppercase(), name?.takeIf { it.isNotBlank() } ?: address.uppercase())
-        }.sortedBy { it.name.lowercase() }
-    } catch (e: SecurityException) {
-        emptyList()
-    } catch (e: RuntimeException) {
-        emptyList()
+        }
+        try {
+            val devices: Set<BluetoothDevice> = BluetoothStatus.adapter(context)?.bondedDevices ?: emptySet()
+            for (device in devices) {
+                val address = try {
+                    device.address
+                } catch (e: SecurityException) {
+                    null
+                } ?: continue
+                val key = address.uppercase()
+                val name = try {
+                    device.name
+                } catch (e: SecurityException) {
+                    null
+                }
+                if (!byAddress.containsKey(key) || !name.isNullOrBlank()) {
+                    byAddress[key] = PairedPhone(key, name?.takeIf { it.isNotBlank() } ?: key)
+                }
+            }
+        } catch (_: SecurityException) {
+            // 系统蓝牙无权限时仍保留外置 USB 蓝牙的配对设备。
+        } catch (_: RuntimeException) {
+            // 同上。
+        }
+        return byAddress.values.sortedBy { it.name.lowercase() }
     }
 }

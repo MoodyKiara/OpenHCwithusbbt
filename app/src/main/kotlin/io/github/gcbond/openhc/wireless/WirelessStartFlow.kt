@@ -12,12 +12,14 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import io.github.gcbond.openhc.OpenHcApp
 import io.github.gcbond.openhc.R
 import io.github.gcbond.openhc.platform.bluetooth.BleBeacon
 import io.github.gcbond.openhc.platform.bluetooth.BluetoothStatus
 import io.github.gcbond.openhc.platform.log.Log
 import io.github.gcbond.openhc.settings.AppSettings
 import io.github.gcbond.openhc.settings.AutoConnectMode
+import io.github.gcbond.openhc.settings.BluetoothBackendMode
 import io.github.gcbond.openhc.settings.WirelessPreferences
 
 /**
@@ -58,12 +60,13 @@ internal class WirelessStartFlow(
             openWriteSettings()
             return
         }
-        val missing = WirelessPermissions.missing(sdk, ::granted)
+        val useUsb = useUsbBt()
+        val missing = WirelessPermissions.missing(sdk, useUsb, ::granted)
         // 通知权限只问一次（和有线共用这个记号），拒绝了也照常连接。
         val askNotifications = sdk >= Build.VERSION_CODES.TIRAMISU && !settings.notificationPermissionAsked &&
             !granted(WirelessPermissions.POST_NOTIFICATIONS)
         // 广播权限被拒过也照样再问（系统拒绝两次后自己就不再弹框）：只有「BLE 广播」（或「自动」且车机支持广播）才用得上。
-        val bleMode = AutoConnectMode.resolve(
+        val bleMode = !useUsb && AutoConnectMode.resolve(
             wirelessPrefs.autoConnectMode,
             BluetoothStatus.adapter(activity)?.let { BleBeacon.support(it) is BleBeacon.Support.Available } == true,
         ) == AutoConnectMode.BEACON
@@ -77,7 +80,7 @@ internal class WirelessStartFlow(
             (if (askAdvertise) WirelessPermissions.advertise(sdk) else emptyList()) +
                 (if (askNotifications) listOf(WirelessPermissions.POST_NOTIFICATIONS) else emptyList())
         } else {
-            WirelessPermissions.toRequest(sdk, askNotifications, askAdvertise)
+            WirelessPermissions.toRequest(sdk, askNotifications, askAdvertise, useUsbBt = useUsb)
         }
         Log.i(TAG, "申请权限：${request.joinToString()}")
         try {
@@ -99,7 +102,7 @@ internal class WirelessStartFlow(
             openWriteSettings()
             return
         }
-        val missing = WirelessPermissions.missing(sdk, ::granted)
+        val missing = WirelessPermissions.missing(sdk, useUsbBt(), ::granted)
         if (missing.isEmpty()) {
             controller().reconnectPhone(address, why)
             return
@@ -115,9 +118,12 @@ internal class WirelessStartFlow(
     }
 
     private fun onPermissionResult() {
-        val denied = WirelessPermissions.afterRequest(Build.VERSION.SDK_INT, ::granted) {
-            activity.shouldShowRequestPermissionRationale(it)
-        }
+        val denied = WirelessPermissions.afterRequest(
+            Build.VERSION.SDK_INT,
+            ::granted,
+            { activity.shouldShowRequestPermissionRationale(it) },
+            useUsbBt = useUsbBt(),
+        )
         if (denied == null) {
             // 是「车机主动连接」/「快速回连」申请完权限回来的：接着拨那台手机，不是开始扫码连接。
             val pending = pendingReconnect
@@ -205,6 +211,11 @@ internal class WirelessStartFlow(
             Log.w(TAG, "打不开$what：${e.javaClass.simpleName}：${e.message}")
             false
         }
+    }
+
+    private fun useUsbBt(): Boolean {
+        val present = (activity.applicationContext as? OpenHcApp)?.usbBt?.isDonglePresent() == true
+        return BluetoothBackendMode.resolve(wirelessPrefs.bluetoothBackendMode, present)
     }
 
     private fun granted(permission: String) =

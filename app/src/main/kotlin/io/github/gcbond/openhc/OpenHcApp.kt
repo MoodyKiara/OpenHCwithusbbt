@@ -4,6 +4,9 @@ import android.app.Application
 import io.github.gcbond.openhc.connection.ConnectionController
 import io.github.gcbond.openhc.connection.Phase
 import io.github.gcbond.openhc.diagnostics.LogRecorder
+import io.github.gcbond.openhc.platform.usbbt.UsbBtManager
+import io.github.gcbond.openhc.settings.BluetoothBackendMode
+import io.github.gcbond.openhc.settings.WirelessPreferences
 import io.github.gcbond.openhc.startup.BootStart
 import io.github.gcbond.openhc.startup.ProjectionSurfacer
 import io.github.gcbond.openhc.wireless.LePairingNames
@@ -18,6 +21,9 @@ class OpenHcApp : Application() {
     /** 有线投屏的总调度，进程内唯一。 */
     val connection: ConnectionController by lazy { ConnectionController(this) }
 
+    /** 外置 USB 蓝牙总控，进程内唯一。 */
+    val usbBt: UsbBtManager by lazy { UsbBtManager(this) }
+
     private val wirelessLazy = lazy {
         WirelessController(
             this,
@@ -31,6 +37,11 @@ class OpenHcApp : Application() {
             phoneOnCable = { BootStart.phonePlugged(this) },
         ).also { controller ->
             controller.addHostListener { surfacer.onStateChanged() }
+            usbBt.onPeerAclChanged = { connected, addr ->
+                if (BluetoothBackendMode.resolve(WirelessPreferences(this).bluetoothBackendMode, true)) {
+                    controller.onPhoneBluetooth(connected, addr)
+                }
+            }
         }
     }
 

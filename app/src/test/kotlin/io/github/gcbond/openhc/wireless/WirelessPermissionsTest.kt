@@ -105,4 +105,37 @@ class WirelessPermissionsTest {
         // 同一台机器上真的还有运行时权限被永久拒绝时，照样要报「永久」。
         assertTrue(assertNotNull(WirelessPermissions.afterRequest(31, { false }, { false })).permanently)
     }
+
+    @Test
+    fun usbBtModeOmitsSystemBluetoothPermissions() {
+        val req31 = WirelessPermissions.required(31, useUsbBt = true)
+        assertFalse("android.permission.BLUETOOTH_CONNECT" in req31)
+        assertFalse("android.permission.BLUETOOTH_ADVERTISE" in req31)
+        assertTrue(ACCESS_FINE_LOCATION in req31)
+
+        val toReq33 = WirelessPermissions.toRequest(
+            sdkInt = 33,
+            askNotifications = true,
+            advertise = true,
+            useUsbBt = true,
+        )
+        assertFalse("android.permission.BLUETOOTH_CONNECT" in toReq33)
+        assertFalse("android.permission.BLUETOOTH_ADVERTISE" in toReq33)
+        assertTrue("android.permission.NEARBY_WIFI_DEVICES" in toReq33)
+        assertTrue("android.permission.POST_NOTIFICATIONS" in toReq33)
+
+        val missing = WirelessPermissions.missing(33, useUsbBt = true) { perm ->
+            perm != "android.permission.BLUETOOTH_CONNECT" && perm != "android.permission.BLUETOOTH_ADVERTISE"
+        }
+        assertEquals(emptyList(), missing)
+
+        assertNull(
+            WirelessPermissions.afterRequest(
+                sdkInt = 33,
+                granted = { it != "android.permission.BLUETOOTH_CONNECT" },
+                canAskAgain = { false },
+                useUsbBt = true,
+            ),
+        )
+    }
 }
