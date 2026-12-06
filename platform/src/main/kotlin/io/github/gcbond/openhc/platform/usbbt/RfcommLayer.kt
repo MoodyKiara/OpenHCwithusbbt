@@ -83,8 +83,8 @@ class RfcommLayer(
 
     private class DlcFlowControl(val dlci: Int, private val sendTopUp: (Int) -> Unit) {
         @Volatile var creditBased = true
-        var rxCredits = INITIAL_CREDITS
-        var txCredits = INITIAL_CREDITS
+        private var rxCredits = INITIAL_CREDITS
+        private var txCredits = INITIAL_CREDITS
         private val lock = java.lang.Object()
 
         fun setTxCredits(c: Int) {
