@@ -90,7 +90,7 @@ class UsbBtRfcommClient(
                 events.onData(data)
             }
         }
-        manager.registerDlcCloseListener(openDlc.aclHandle, openDlc.serverChannel) {
+        manager.registerDlcCloseListener(openDlc.aclHandle, openDlc.dlc.dlci) {
             if (!isClosed()) {
                 events.onClosed()
             }

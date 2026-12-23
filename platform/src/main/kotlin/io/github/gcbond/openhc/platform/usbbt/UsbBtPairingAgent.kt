@@ -69,6 +69,16 @@ class UsbBtPairingAgent internal constructor(
                 ((params[9].toInt() and 0xFF) shl 24)
             return ((raw.toLong() and 0xFFFFFFFFL) % 1_000_000).toInt()
         }
+
+        /**
+         * Parse Simple_Pairing_Complete (0x36) params: status(1) | BD_ADDR(6 LE).
+         */
+        internal fun parseSimplePairingComplete(params: ByteArray): Pair<Int, String>? {
+            if (params.size < 7) return null
+            val status = params[0].toInt() and 0xFF
+            val bdAddr = HciProtocol.parseBdAddrBytes(params, 1) ?: return null
+            return status to bdAddr
+        }
     }
 
     interface PairingUiCallback {
@@ -270,9 +280,7 @@ class UsbBtPairingAgent internal constructor(
     }
 
     private fun onSimplePairingComplete(event: HciProtocol.HciEvent) {
-        if (event.params.size < 8) return
-        val status = event.params[0].toInt() and 0xFF
-        val bdAddr = bdAddrFrom(event) ?: "?"
+        val (status, bdAddr) = parseSimplePairingComplete(event.params) ?: return
         val msg = if (status == 0) "pairing complete with ${mask(bdAddr)}"
         else "pairing FAILED with ${mask(bdAddr)} status=0x${status.toString(16)}"
         UsbBtLog.i(TAG, msg)

@@ -133,4 +133,87 @@ class L2capReassemblyTest {
             clientToServer.shutdownNow()
         }
     }
+
+    @Test
+    fun `responds to L2CAP Echo Request and Information Request signaling commands`() {
+        val sent = mutableListOf<ByteArray>()
+        val l2cap = L2capLayer(
+            aclHandle = 0x0042,
+            sendAclFrame = { _, frame ->
+                sent += frame
+                true
+            },
+        )
+        try {
+            // 1. Echo Request (0x08) -> Echo Response (0x09) with identical payload
+            val echoPayload = "PING".toByteArray()
+            val echoReq = byteArrayOf(
+                HciProtocol.L2CAP_CMD_ECHO_REQ.toByte(),
+                0x11,
+                0x04, 0x00,
+            ) + echoPayload
+            l2cap.onAclData(HciProtocol.encodeL2cap(HciProtocol.L2CAP_CID_SIGNALING, echoReq))
+            val echoRsp = HciProtocol.parseL2cap(sent.last())!!
+            assertEquals(HciProtocol.L2CAP_CID_SIGNALING, echoRsp.cid)
+            assertArrayEquals(
+                byteArrayOf(HciProtocol.L2CAP_CMD_ECHO_RSP.toByte(), 0x11, 0x04, 0x00) + echoPayload,
+                echoRsp.payload,
+            )
+
+            // 2. Info Request (0x0A) Extended Features Mask (0x0002) -> Success + 4-byte mask
+            val infoExtReq = byteArrayOf(
+                HciProtocol.L2CAP_CMD_INFO_REQ.toByte(),
+                0x12,
+                0x02, 0x00,
+                0x02, 0x00,
+            )
+            l2cap.onAclData(HciProtocol.encodeL2cap(HciProtocol.L2CAP_CID_SIGNALING, infoExtReq))
+            val infoExtRsp = HciProtocol.parseL2cap(sent.last())!!
+            assertArrayEquals(
+                byteArrayOf(
+                    HciProtocol.L2CAP_CMD_INFO_RSP.toByte(), 0x12, 0x08, 0x00,
+                    0x02, 0x00, 0x00, 0x00,
+                    0x00, 0x00, 0x00, 0x00,
+                ),
+                infoExtRsp.payload,
+            )
+
+            // 3. Info Request (0x0A) Fixed Channels (0x0003) -> Success + bit 1 (Signaling CID 0x0001)
+            val infoFixReq = byteArrayOf(
+                HciProtocol.L2CAP_CMD_INFO_REQ.toByte(),
+                0x13,
+                0x02, 0x00,
+                0x03, 0x00,
+            )
+            l2cap.onAclData(HciProtocol.encodeL2cap(HciProtocol.L2CAP_CID_SIGNALING, infoFixReq))
+            val infoFixRsp = HciProtocol.parseL2cap(sent.last())!!
+            assertArrayEquals(
+                byteArrayOf(
+                    HciProtocol.L2CAP_CMD_INFO_RSP.toByte(), 0x13, 0x0C, 0x00,
+                    0x03, 0x00, 0x00, 0x00,
+                    0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                ),
+                infoFixRsp.payload,
+            )
+
+            // 4. Info Request (0x0A) unsupported type (0x0001) -> Result 0x0001 (Not Supported)
+            val infoUnsupportedReq = byteArrayOf(
+                HciProtocol.L2CAP_CMD_INFO_REQ.toByte(),
+                0x14,
+                0x02, 0x00,
+                0x01, 0x00,
+            )
+            l2cap.onAclData(HciProtocol.encodeL2cap(HciProtocol.L2CAP_CID_SIGNALING, infoUnsupportedReq))
+            val infoUnsupportedRsp = HciProtocol.parseL2cap(sent.last())!!
+            assertArrayEquals(
+                byteArrayOf(
+                    HciProtocol.L2CAP_CMD_INFO_RSP.toByte(), 0x14, 0x04, 0x00,
+                    0x01, 0x00, 0x01, 0x00,
+                ),
+                infoUnsupportedRsp.payload,
+            )
+        } finally {
+            l2cap.close()
+        }
+    }
 }

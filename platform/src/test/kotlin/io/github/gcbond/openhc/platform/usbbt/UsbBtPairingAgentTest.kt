@@ -138,4 +138,24 @@ class UsbBtPairingAgentTest {
         assertEquals(HciProtocol.OP_LINK_KEY_REQUEST_REPLY, commands.last().first)
         assertArrayEquals(rawAddr + key, commands.last().second)
     }
+
+    @Test
+    fun `parseSimplePairingComplete handles spec 7-byte status plus BD_ADDR payload`() {
+        val peerAddr = "11:22:33:44:55:66"
+        val params = byteArrayOf(0x00) + bdAddrBytesReversed(peerAddr)
+        assertEquals(7, params.size)
+        assertEquals(0 to peerAddr, UsbBtPairingAgent.parseSimplePairingComplete(params))
+
+        val failedParams = byteArrayOf(0x05) + bdAddrBytesReversed("AA:BB:CC:DD:EE:FF")
+        assertEquals(0x05 to "AA:BB:CC:DD:EE:FF", UsbBtPairingAgent.parseSimplePairingComplete(failedParams))
+        assertNull(UsbBtPairingAgent.parseSimplePairingComplete(ByteArray(6)))
+
+        val agent = UsbBtPairingAgent(
+            sendCommand = { _, _ -> UsbBtHci.HciResult.Ok(byteArrayOf(0x00)) },
+            storeLinkKey = { _, _ -> },
+            loadLinkKey = { null },
+        )
+        agent.handleEvent(HciProtocol.HciEvent(HciProtocol.EVT_SIMPLE_PAIRING_COMPLETE, params))
+        agent.handleEvent(HciProtocol.HciEvent(HciProtocol.EVT_SIMPLE_PAIRING_COMPLETE, failedParams))
+    }
 }

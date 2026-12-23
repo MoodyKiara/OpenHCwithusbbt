@@ -9,6 +9,7 @@ import io.github.gcbond.openhc.platform.usbbt.HciProtocol.RFCOMM_SABM
 import io.github.gcbond.openhc.platform.usbbt.HciProtocol.RFCOMM_UA
 import io.github.gcbond.openhc.platform.usbbt.HciProtocol.RFCOMM_UIH
 import io.github.gcbond.openhc.platform.usbbt.HciProtocol.rfcommDlci
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -47,7 +48,7 @@ class RfcommLayer(
 
     /** dlci -> pending UA latch (for SABM we sent). */
     private val pendingUa = ConcurrentHashMap<Int, CountDownLatch>()
-    private val refusedDlcs = ConcurrentHashMap.newKeySet<Int>()
+    private val refusedDlcs = Collections.newSetFromMap(ConcurrentHashMap<Int, Boolean>())
 
     /** dlci -> pending PN response latch. */
     private val pendingPn = ConcurrentHashMap<Int, CountDownLatch>()
@@ -58,7 +59,7 @@ class RfcommLayer(
     /** dlci -> credit-based flow control state. */
     private val dlcFlows = ConcurrentHashMap<Int, DlcFlowControl>()
 
-    /** serverChannel -> active Dlc. */
+    /** dlci -> active Dlc (keyed by DLCI so inbound and outbound DLCs on the same serverChannel never collide). */
     val activeDlcs = ConcurrentHashMap<Int, Dlc>()
 
     /** Optional admission check for inbound SABM on a server channel. Returning false replies DM. */
@@ -67,7 +68,7 @@ class RfcommLayer(
     /** Callback invoked when an inbound DLC is opened by peer. */
     @Volatile var onDlcOpened: ((Dlc) -> Unit)? = null
 
-    /** Callback invoked when a DLC (or the entire RFCOMM session) closes. */
+    /** Callback invoked when a DLC (or the entire RFCOMM session) closes, passing its DLCI. */
     @Volatile var onDlcClosed: ((Int) -> Unit)? = null
 
     @Volatile private var sessionOpen = false
@@ -250,10 +251,10 @@ class RfcommLayer(
      * Returns the DLC on success.
      */
     fun openDlc(serverChannel: Int): RfcommResult<Dlc> {
-        activeDlcs[serverChannel]?.let { return RfcommResult.Ok(it) }
+        val dlci = rfcommDlci(serverChannel, initiator = initiator)
+        activeDlcs[dlci]?.let { return RfcommResult.Ok(it) }
         val session = openSession()
         if (session is RfcommResult.Failed) return session
-        val dlci = rfcommDlci(serverChannel, initiator = initiator)
 
         // 1) Parameter Negotiation (MCC PN).
         val pnLatch = CountDownLatch(1)
@@ -311,7 +312,7 @@ class RfcommLayer(
         sendFrame(RFCOMM_DLCI_CONTROL, RFCOMM_UIH, msc)
 
         val dlc = Dlc(serverChannel = serverChannel, dlci = dlci)
-        activeDlcs[serverChannel] = dlc
+        activeDlcs[dlci] = dlc
         UsbBtLog.i(TAG, "RFCOMM DLC open: ch=$serverChannel dlci=$dlci")
         return RfcommResult.Ok(dlc)
     }
@@ -324,7 +325,7 @@ class RfcommLayer(
 
     /** Send [data] on [dlc], fragmenting into UIH frames with credit-based flow control. */
     fun send(dlc: Dlc, data: ByteArray): Boolean {
-        if (closed || !activeDlcs.containsKey(dlc.serverChannel)) return false
+        if (closed || !activeDlcs.containsKey(dlc.dlci)) return false
         val flow = flowFor(dlc.dlci)
         var offset = 0
         while (offset < data.size) {
@@ -343,7 +344,7 @@ class RfcommLayer(
 
     /** Close a single [dlc] without tearing down DLCI 0 or sibling DLCs. */
     fun closeDlc(dlc: Dlc) {
-        val removed = activeDlcs.remove(dlc.serverChannel, dlc)
+        val removed = activeDlcs.remove(dlc.dlci, dlc)
         dataHandlers.remove(dlc.dlci)
         dlcFlows.remove(dlc.dlci)?.release()
         if (removed && !closed) {
@@ -354,10 +355,10 @@ class RfcommLayer(
     }
 
     fun close() {
-        val closingChannels = activeDlcs.keys.toList()
+        val closingDlcis = activeDlcs.keys.toList()
         if (!closed) {
             runCatching {
-                activeDlcs.values.map { it.dlci }.forEach { dlci ->
+                closingDlcis.forEach { dlci ->
                     sendFrame(dlci, RFCOMM_DISC, command = true, pf = true)
                 }
                 sendFrame(RFCOMM_DLCI_CONTROL, RFCOMM_DISC, command = true, pf = true)
@@ -373,8 +374,8 @@ class RfcommLayer(
         activeDlcs.clear()
         dlcFlows.values.forEach { it.release() }
         dlcFlows.clear()
-        for (ch in closingChannels) {
-            onDlcClosed?.invoke(ch)
+        for (dlci in closingDlcis) {
+            onDlcClosed?.invoke(dlci)
         }
     }
 
@@ -440,11 +441,10 @@ class RfcommLayer(
                     sessionOpen = false
                     close()
                 } else {
-                    val serverChannel = dlci ushr 1
-                    activeDlcs.remove(serverChannel)
+                    activeDlcs.remove(dlci)
                     dataHandlers.remove(dlci)
                     dlcFlows.remove(dlci)?.release()
-                    onDlcClosed?.invoke(serverChannel)
+                    onDlcClosed?.invoke(dlci)
                 }
             }
             RFCOMM_SABM -> {
@@ -460,7 +460,7 @@ class RfcommLayer(
                     }
                     sendFrame(dlci, RFCOMM_UA, command = false, pf = true)
                     val dlc = Dlc(serverChannel, dlci)
-                    activeDlcs[serverChannel] = dlc
+                    activeDlcs[dlci] = dlc
                     UsbBtLog.i(TAG, "Inbound RFCOMM DLC opened: ch=$serverChannel dlci=$dlci")
                     onDlcOpened?.invoke(dlc)
                 }
