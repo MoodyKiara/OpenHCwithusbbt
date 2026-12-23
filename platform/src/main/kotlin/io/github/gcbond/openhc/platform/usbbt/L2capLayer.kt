@@ -10,6 +10,10 @@ import io.github.gcbond.openhc.platform.usbbt.HciProtocol.L2CAP_CMD_CONNECTION_R
 import io.github.gcbond.openhc.platform.usbbt.HciProtocol.L2CAP_CMD_CONNECTION_RSP
 import io.github.gcbond.openhc.platform.usbbt.HciProtocol.L2CAP_CMD_DISCONNECTION_REQ
 import io.github.gcbond.openhc.platform.usbbt.HciProtocol.L2CAP_CMD_DISCONNECTION_RSP
+import io.github.gcbond.openhc.platform.usbbt.HciProtocol.L2CAP_CMD_ECHO_REQ
+import io.github.gcbond.openhc.platform.usbbt.HciProtocol.L2CAP_CMD_ECHO_RSP
+import io.github.gcbond.openhc.platform.usbbt.HciProtocol.L2CAP_CMD_INFO_REQ
+import io.github.gcbond.openhc.platform.usbbt.HciProtocol.L2CAP_CMD_INFO_RSP
 import io.github.gcbond.openhc.platform.usbbt.HciProtocol.L2CAP_CONN_PENDING
 import io.github.gcbond.openhc.platform.usbbt.HciProtocol.L2CAP_CONN_SUCCESS
 import io.github.gcbond.openhc.platform.usbbt.HciProtocol.encodeL2cap
@@ -110,14 +114,17 @@ class L2capLayer internal constructor(
 
     /**
      * Binds an SDP Server to PSM 1 (SDP) using a live [recordsProvider].
+     * Each inbound SDP L2CAP channel receives its own [SdpServer] instance so
+     * multi-page continuation state is never shared across channels.
      */
     fun registerSdpServer(recordsProvider: () -> List<SdpRecord>) {
-        val server = SdpServer(recordsProvider)
         registerService(HciProtocol.L2CAP_PSM_SDP) { channel ->
-            { req ->
+            val server = SdpServer(recordsProvider)
+            val handler: (ByteArray) -> Unit = { req ->
                 val rsp = server.handle(req, aclMtu)
                 send(channel, rsp)
             }
+            handler
         }
     }
 
@@ -136,11 +143,21 @@ class L2capLayer internal constructor(
 
     @Volatile private var closed = false
 
-    private fun nextSignalId(): Int =
-        nextSignalId.getAndUpdate { if (it >= 255) SIGNAL_ID_START else it + 1 }
+    private fun nextSignalId(): Int {
+        while (true) {
+            val cur = nextSignalId.get()
+            val next = if (cur >= 255) SIGNAL_ID_START else cur + 1
+            if (nextSignalId.compareAndSet(cur, next)) return cur
+        }
+    }
 
-    private fun allocCid(): Int =
-        nextCid.getAndUpdate { if (it >= 0xFFFF) MIN_DYNAMIC_CID else it + 1 }
+    private fun allocCid(): Int {
+        while (true) {
+            val cur = nextCid.get()
+            val next = if (cur >= 0xFFFF) MIN_DYNAMIC_CID else cur + 1
+            if (nextCid.compareAndSet(cur, next)) return cur
+        }
+    }
 
     private fun u16le(value: Int): ByteArray =
         byteArrayOf((value and 0xFF).toByte(), ((value ushr 8) and 0xFF).toByte())
@@ -319,6 +336,10 @@ class L2capLayer internal constructor(
                 L2CAP_CMD_CONFIG_RSP -> onConfigResponse(id, data)
                 L2CAP_CMD_DISCONNECTION_REQ -> onDisconnectionRequest(id, data)
                 L2CAP_CMD_DISCONNECTION_RSP -> Unit
+                L2CAP_CMD_ECHO_REQ -> onEchoRequest(id, data)
+                L2CAP_CMD_ECHO_RSP -> Unit
+                L2CAP_CMD_INFO_REQ -> onInfoRequest(id, data)
+                L2CAP_CMD_INFO_RSP -> Unit
                 else -> UsbBtLog.w(TAG, "unhandled L2CAP signaling code 0x${code.toString(16)}")
             }
             at += 4 + len
@@ -439,6 +460,32 @@ class L2capLayer internal constructor(
             onChannelClosed?.invoke(removed)
         }
         UsbBtLog.i(TAG, "L2CAP channel 0x${dcid.toString(16)} disconnected by peer")
+    }
+
+    private fun onEchoRequest(id: Int, data: ByteArray) {
+        val rsp = byteArrayOf(
+            L2CAP_CMD_ECHO_RSP.toByte(),
+            id.toByte(),
+        ) + u16le(data.size) + data
+        sendAclFrame(aclHandle, encodeL2cap(L2CAP_CID_SIGNALING, rsp))
+    }
+
+    private fun onInfoRequest(id: Int, data: ByteArray) {
+        if (data.size < 2) return
+        val infoType = readU16(data, 0) ?: return
+        val rspData = when (infoType) {
+            0x0002 -> // Extended Features Mask: basic L2CAP mode (no ERTM/Streaming/FCS)
+                u16le(0x0002) + u16le(0x0000) + byteArrayOf(0x00, 0x00, 0x00, 0x00)
+            0x0003 -> // Fixed Channels Supported: bit 1 = L2CAP Signaling (CID 0x0001)
+                u16le(0x0003) + u16le(0x0000) + byteArrayOf(0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00)
+            else -> // Not Supported
+                u16le(infoType) + u16le(0x0001)
+        }
+        val rsp = byteArrayOf(
+            L2CAP_CMD_INFO_RSP.toByte(),
+            id.toByte(),
+        ) + u16le(rspData.size) + rspData
+        sendAclFrame(aclHandle, encodeL2cap(L2CAP_CID_SIGNALING, rsp))
     }
 
     /** Disconnect [channel]. */

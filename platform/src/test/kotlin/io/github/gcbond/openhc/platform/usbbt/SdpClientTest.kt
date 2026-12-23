@@ -2,6 +2,7 @@ package io.github.gcbond.openhc.platform.usbbt
 
 import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -45,6 +46,17 @@ class SdpClientTest {
         assertTrue("Expected Ok, got $result", result is SdpClient.SdpResult.Ok)
         assertEquals(7, (result as SdpClient.SdpResult.Ok).value)
         client.close()
+    }
+
+    @Test
+    fun extractRfcommChannelMatchesUuid16Tag0x19AndRejectsUint16Tag0x09() {
+        // Real SDP ProtocolDescriptorList uses UUID16 (0x19 0x00 0x03) + UINT8 channel (0x08 <ch>)
+        val validRaw = byteArrayOf(0x35, 0x05, 0x19, 0x00, 0x03, 0x08, 0x0C)
+        assertEquals(12, SdpClient.extractRfcommChannel(SdpClient.ParsedResponse(validRaw)))
+
+        // UINT16 (0x09 0x00 0x03) is NOT a UUID16 and must not be matched as RFCOMM
+        val bogusRaw = byteArrayOf(0x35, 0x05, 0x09, 0x00, 0x03, 0x08, 0x0C)
+        assertNull(SdpClient.extractRfcommChannel(SdpClient.ParsedResponse(bogusRaw)))
     }
 
     private fun handleSignalingAsPeer(l2cap: L2capLayer, sigPayload: ByteArray) {

@@ -90,7 +90,7 @@ class SdpClient(
          */
         fun extractRfcommChannel(parsed: ParsedResponse): Int? {
             // 1. Fast byte-level signature scan for RFCOMM channel in ProtocolDescriptorList:
-            // UUID16 (0x09 0x00 0x03) followed by UINT8 channel (0x08 <channel>)
+            // UUID16 (0x19 0x00 0x03) followed by UINT8 channel (0x08 <channel>)
             extractRfcommScanner(parsed.attributeLists)?.let { return it }
 
             // 2. Structured parsing via SdpCodec
@@ -126,7 +126,7 @@ class SdpClient(
 
         private fun extractRfcommScanner(data: ByteArray): Int? {
             for (i in 0 until data.size - 4) {
-                if (data[i] == 0x09.toByte() &&
+                if (data[i] == 0x19.toByte() &&
                     data[i + 1] == 0x00.toByte() &&
                     data[i + 2] == 0x03.toByte() &&
                     data[i + 3] == 0x08.toByte()
@@ -185,7 +185,7 @@ class SdpClient(
                 val entry = readDes(data, at) ?: return null
                 var inner = entry.contentStart
                 val entryEnd = entry.contentStart + entry.contentLength
-                if (inner + 3 <= entryEnd && data[inner].toInt() and 0xFF == 0x09) {
+                if (inner + 3 <= entryEnd && data[inner].toInt() and 0xFF == 0x19) {
                     val uuid = ((data[inner + 1].toInt() and 0xFF) shl 8) or
                         (data[inner + 2].toInt() and 0xFF)
                     if (uuid == UUID_RFCOMM) {
@@ -243,6 +243,14 @@ class SdpClient(
     @Volatile private var channel: L2capLayer.Channel? = null
     @Volatile private var closed = false
 
+    private fun nextTransactionId(): Int {
+        while (true) {
+            val cur = nextTransactionId.get()
+            val next = if (cur >= 0xFFFF) 1 else cur + 1
+            if (nextTransactionId.compareAndSet(cur, next)) return cur
+        }
+    }
+
     /**
      * Query the peer's target service and return its RFCOMM server channel,
      * following SDP continuation state across up to [MAX_CONTINUATION_PAGES] pages.
@@ -254,7 +262,7 @@ class SdpClient(
         val deadline = System.currentTimeMillis() + QUERY_TIMEOUT_MS
 
         for (page in 0 until MAX_CONTINUATION_PAGES) {
-            val tid = nextTransactionId.getAndUpdate { if (it >= 0xFFFF) 1 else it + 1 }
+            val tid = nextTransactionId()
             val request = buildSearchAttrRequest(tid, continuation)
             if (!l2cap.send(ch, request)) {
                 return SdpResult.Failed("failed to send SDP request")

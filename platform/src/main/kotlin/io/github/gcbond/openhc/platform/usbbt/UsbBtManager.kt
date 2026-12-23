@@ -124,7 +124,7 @@ class UsbBtManager(context: Context) {
     /** 已注册的 RFCOMM 服务端（通道号 1..30 -> 监听信息）。 */
     private val registeredServers = LinkedHashMap<Int, RegisteredServer>()
 
-    /** (aclHandle, serverChannel) -> DLC 关闭回调。 */
+    /** (aclHandle, dlci) -> DLC 关闭回调。 */
     private val dlcCloseListeners = ConcurrentHashMap<Pair<Int, Int>, () -> Unit>()
 
     private val aclHandleByAddr = ConcurrentHashMap<String, Int>()
@@ -318,7 +318,7 @@ class UsbBtManager(context: Context) {
     fun registerServer(serviceName: String, uuid: UUID, onAccepted: (OpenDlc) -> Unit): Int = synchronized(serverLock) {
         val activeInboundChannels = HashSet<Int>()
         for (handle in inboundHandles) {
-            rfcommLayers[handle]?.activeDlcs?.keys?.let { activeInboundChannels.addAll(it) }
+            rfcommLayers[handle]?.activeDlcs?.values?.forEach { activeInboundChannels.add(it.serverChannel) }
         }
         val channel = (MIN_RFCOMM_CHANNEL..MAX_RFCOMM_CHANNEL).firstOrNull { ch ->
             !registeredServers.containsKey(ch) && ch !in activeInboundChannels
@@ -336,8 +336,8 @@ class UsbBtManager(context: Context) {
         }
     }
 
-    fun registerDlcCloseListener(aclHandle: Int, serverChannel: Int, onClosed: () -> Unit) {
-        dlcCloseListeners[aclHandle to serverChannel] = onClosed
+    fun registerDlcCloseListener(aclHandle: Int, dlci: Int, onClosed: () -> Unit) {
+        dlcCloseListeners[aclHandle to dlci] = onClosed
     }
 
     private fun currentSdpRecords(): List<SdpRecord> {
@@ -450,8 +450,8 @@ class UsbBtManager(context: Context) {
                     }
                 }
                 RfcommLayer(l2cap, chan, initiator = true).also { layer ->
-                    layer.onDlcClosed = { closedCh ->
-                        dlcCloseListeners.remove(handle to closedCh)?.invoke()
+                    layer.onDlcClosed = { closedDlci ->
+                        dlcCloseListeners.remove(handle to closedDlci)?.invoke()
                     }
                     rfcommLayers[handle] = layer
                 }
@@ -460,7 +460,7 @@ class UsbBtManager(context: Context) {
     }
 
     private fun closeDlcAndRelease(handle: Int, rfcomm: RfcommLayer, dlc: RfcommLayer.Dlc) {
-        dlcCloseListeners.remove(handle to dlc.serverChannel)
+        dlcCloseListeners.remove(handle to dlc.dlci)
         runCatching { rfcomm.closeDlc(dlc) }
         releaseAclRef(handle)
     }
@@ -576,8 +576,8 @@ class UsbBtManager(context: Context) {
                             srv.onAccepted(openDlc)
                         }
                     }
-                    rfcomm.onDlcClosed = { closedCh ->
-                        dlcCloseListeners.remove(handle to closedCh)?.invoke()
+                    rfcomm.onDlcClosed = { closedDlci ->
+                        dlcCloseListeners.remove(handle to closedDlci)?.invoke()
                     }
                     { payload -> rfcomm.onRfcommFrame(payload) }
                 }
@@ -605,6 +605,8 @@ class UsbBtManager(context: Context) {
         }
         inboundHandles.remove(handle)
         encryptedHandles.remove(handle)
+        authenticationLocks.remove(handle)
+        authenticationStatus.remove(handle)
         rfcommLayers.remove(handle)?.let { runCatching { it.close() } }
         l2capLayers.remove(handle)?.let { runCatching { it.close() } }
         notifyDlcClosuresForHandle(handle)
@@ -789,17 +791,10 @@ class UsbBtManager(context: Context) {
                     }
                     continue
                 }
-                val packets = runCatching { h.pollAclPackets(100) }.getOrNull()
+                val packets = runCatching { h.pollAclPackets(50) }.getOrNull()
                 if (!packets.isNullOrEmpty()) {
                     for (acl in packets) {
                         l2capLayers[acl.handle]?.onAclPacket(acl)
-                    }
-                    while (pumpRunning.get()) {
-                        val drain = runCatching { h.pollAclPackets(0) }.getOrNull() ?: break
-                        if (drain.isEmpty()) break
-                        for (acl in drain) {
-                            l2capLayers[acl.handle]?.onAclPacket(acl)
-                        }
                     }
                 }
             }
@@ -872,6 +867,8 @@ class UsbBtManager(context: Context) {
         authLatches.clear()
         encryptLatches.values.forEach { it.countDown() }
         encryptLatches.clear()
+        authenticationLocks.clear()
+        authenticationStatus.clear()
         aclRecoveryPolicy.reset()
 
         if (wasActive) {
@@ -935,7 +932,13 @@ class UsbBtManager(context: Context) {
                         if (isTargetDongle) {
                             UsbBtLog.i(TAG, "USB Bluetooth dongle detached: ${device.deviceName}")
                             lastError = "外置 USB 蓝牙适配器已拔出"
-                            shutdown(unregisterReceivers = false)
+                            Thread({
+                                runCatching { shutdown(unregisterReceivers = false) }
+                                    .onFailure { UsbBtLog.w(TAG, "detach shutdown failed", it) }
+                            }, "OpenHC-UsbBtDetach").apply {
+                                isDaemon = true
+                                start()
+                            }
                         }
                     }
                 }

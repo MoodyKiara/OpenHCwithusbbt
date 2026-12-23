@@ -121,9 +121,9 @@ class RfcommLayerTest {
 
             // Closing channel 1 must close only channel 1 and keep channel 2 alive bidirectionally.
             pair.clientRfcomm.closeDlc(dlc1)
-            awaitCondition { 1 in closedChannels }
-            assertEquals(listOf(1), closedChannels.toList())
-            assertTrue(pair.serverRfcomm.activeDlcs.containsKey(2))
+            awaitCondition { dlc1.dlci in closedChannels }
+            assertEquals(listOf(dlc1.dlci), closedChannels.toList())
+            assertTrue(pair.serverRfcomm.activeDlcs.containsKey(dlc2.dlci))
 
             assertTrue(pair.clientRfcomm.send(dlc2, "still-open".toByteArray()))
             assertTrue(pair.serverRfcomm.send(serverInboundDlcs[2]!!, "server-reply".toByteArray()))
@@ -205,18 +205,65 @@ class RfcommLayerTest {
         try {
             val closedOnServer = CopyOnWriteArrayList<Int>()
             val closedOnClient = CopyOnWriteArrayList<Int>()
-            pair.serverRfcomm.onDlcClosed = { ch -> closedOnServer.add(ch) }
-            pair.clientRfcomm.onDlcClosed = { ch -> closedOnClient.add(ch) }
+            pair.serverRfcomm.onDlcClosed = { dlci -> closedOnServer.add(dlci) }
+            pair.clientRfcomm.onDlcClosed = { dlci -> closedOnClient.add(dlci) }
 
-            assertTrue(pair.clientRfcomm.openDlc(1) is RfcommLayer.RfcommResult.Ok)
-            assertTrue(pair.clientRfcomm.openDlc(2) is RfcommLayer.RfcommResult.Ok)
+            val dlc1 = (pair.clientRfcomm.openDlc(1) as RfcommLayer.RfcommResult.Ok).value
+            val dlc2 = (pair.clientRfcomm.openDlc(2) as RfcommLayer.RfcommResult.Ok).value
             awaitCondition { pair.serverRfcomm.activeDlcs.size == 2 }
 
             pair.serverRfcomm.close()
-            assertTrue(closedOnServer.containsAll(listOf(1, 2)))
+            assertTrue(closedOnServer.containsAll(listOf(dlc1.dlci, dlc2.dlci)))
 
             pair.clientRfcomm.close()
-            assertTrue(closedOnClient.containsAll(listOf(1, 2)))
+            assertTrue(closedOnClient.containsAll(listOf(dlc1.dlci, dlc2.dlci)))
+        } finally {
+            pair.closeAll()
+        }
+    }
+
+    @Test
+    fun `inbound and outbound DLCs on same serverChannel coexist by DLCI`() {
+        val pair = createBridgedRfcomm()
+        try {
+            val serverInboundRx = CopyOnWriteArrayList<ByteArray>()
+            val clientInboundRx = CopyOnWriteArrayList<ByteArray>()
+            val serverClosedDlcis = CopyOnWriteArrayList<Int>()
+
+            pair.serverRfcomm.onDlcOpened = { dlc ->
+                pair.serverRfcomm.onData(dlc) { data -> serverInboundRx.add(data) }
+            }
+            pair.clientRfcomm.onDlcOpened = { dlc ->
+                pair.clientRfcomm.onData(dlc) { data -> clientInboundRx.add(data) }
+            }
+            pair.serverRfcomm.onDlcClosed = { dlci -> serverClosedDlcis.add(dlci) }
+
+            // Client opens serverChannel 1 -> dlci = 2 (D = 0).
+            val forward = (pair.clientRfcomm.openDlc(1) as RfcommLayer.RfcommResult.Ok).value
+            assertEquals(2, forward.dlci)
+            awaitCondition { pair.serverRfcomm.activeDlcs.containsKey(forward.dlci) }
+
+            // Server (responder) opens outbound serverChannel 1 -> dlci = 3 (D = 1) on the same session.
+            val reverseRes = pair.serverRfcomm.openDlc(1)
+            assertTrue("Expected reverse openDlc(1) to succeed, got $reverseRes", reverseRes is RfcommLayer.RfcommResult.Ok)
+            val reverse = (reverseRes as RfcommLayer.RfcommResult.Ok).value
+            assertEquals(3, reverse.dlci)
+            awaitCondition { pair.clientRfcomm.activeDlcs.containsKey(reverse.dlci) }
+
+            assertTrue(pair.clientRfcomm.send(forward, "forward-ch1".toByteArray()))
+            assertTrue(pair.serverRfcomm.send(reverse, "reverse-ch1".toByteArray()))
+            awaitCondition { serverInboundRx.size == 1 && clientInboundRx.size == 1 }
+            assertArrayEquals("forward-ch1".toByteArray(), serverInboundRx[0])
+            assertArrayEquals("reverse-ch1".toByteArray(), clientInboundRx[0])
+
+            // Closing reverse (dlci=3) must leave forward (dlci=2) active and unaffected.
+            pair.serverRfcomm.closeDlc(reverse)
+            awaitCondition { !pair.clientRfcomm.activeDlcs.containsKey(reverse.dlci) }
+            assertTrue(pair.serverRfcomm.activeDlcs.containsKey(forward.dlci))
+            assertTrue(pair.clientRfcomm.send(forward, "forward-still-alive".toByteArray()))
+            awaitCondition { serverInboundRx.size == 2 }
+            assertArrayEquals("forward-still-alive".toByteArray(), serverInboundRx[1])
+            assertTrue(forward.dlci !in serverClosedDlcis)
         } finally {
             pair.closeAll()
         }

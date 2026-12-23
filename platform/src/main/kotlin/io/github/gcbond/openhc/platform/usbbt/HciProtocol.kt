@@ -374,6 +374,10 @@ object HciProtocol {
     const val L2CAP_CMD_CONFIG_RSP = 0x05
     const val L2CAP_CMD_DISCONNECTION_REQ = 0x06
     const val L2CAP_CMD_DISCONNECTION_RSP = 0x07
+    const val L2CAP_CMD_ECHO_REQ = 0x08
+    const val L2CAP_CMD_ECHO_RSP = 0x09
+    const val L2CAP_CMD_INFO_REQ = 0x0A
+    const val L2CAP_CMD_INFO_RSP = 0x0B
 
     // L2CAP Connection Response result codes.
     const val L2CAP_CONN_SUCCESS = 0x0000
