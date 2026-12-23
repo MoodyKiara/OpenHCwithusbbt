@@ -109,8 +109,14 @@ android {
 
     buildTypes {
         release {
-            // 代码压缩等协议层稳定后再开；开之前要先补齐保留规则。
-            isMinifyEnabled = false
+            // 安卓 4.1～4.4 的 Dalvik dexopt 有 8MB LinearAlloc 上限：不裁剪时 BouncyCastle 会把 classes.dex
+            // 撑到 10.6MB / 64K 方法导致安卓 4.4 安装失败（INSTALL_FAILED_DEXOPT）。开启 R8 仅裁剪未用第三方类，
+            // 同时在 proguard-rules.pro 里保留全部 OpenHC 自身代码且不做混淆。
+            isMinifyEnabled = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android.txt"),
+                "proguard-rules.pro",
+            )
             signingConfig = signingConfigs.findByName("release")
         }
     }
